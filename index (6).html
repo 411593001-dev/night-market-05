@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>午夜夜市 · 互動式故事</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--night:#1e1b3a;--night2:#2a2650;--lantern:#c8352b;--lamp:#f2b84b;--paper:#f3ead7;--steam:#b9b4d6;
+--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--night);color:var(--paper);font-family:var(--sans);line-height:1.8;
+background-image:radial-gradient(circle at 50% -10%,rgba(242,184,75,.18),transparent 55%);
+padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px)}
+main{max-width:680px;margin:0 auto;padding:24px 0 56px}
+h1{font-family:var(--serif);font-weight:900;font-size:clamp(2rem,8vw,3rem);line-height:1.15;margin:0 0 4px;letter-spacing:.08em;color:var(--lamp)}
+.sub{margin:0 0 18px;color:var(--steam);font-size:.92rem}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:.88rem}
+.stat{background:var(--night2);border-radius:999px;padding:2px 12px}.stat b{color:var(--lamp);font-weight:500}
+.bar{height:10px;background:var(--night2);border-radius:99px;overflow:hidden;margin:0 0 16px}
+.bar i{display:block;height:100%;background:var(--lantern);transition:width .3s}
+.nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.zone{background:transparent;color:var(--paper);border:2px solid var(--steam);border-radius:8px;padding:4px 12px;font:inherit;cursor:pointer}
+.zone[aria-current=true]{background:var(--lamp);border-color:var(--lamp);color:#2b2320;font-weight:500}
+.zone:disabled{opacity:.45;cursor:default}
+.story{background:var(--paper);color:#2b2320;border-radius:6px 6px 22px 22px;padding:22px 22px;font-family:var(--serif);font-size:1.08rem;line-height:2;
+min-height:8em;border-top:10px solid var(--lantern);box-shadow:0 14px 0 -6px var(--night2)}
+.story p{margin:0 0 .8em}.story p:last-child{margin:0}
+.tag{display:inline-block;font-family:var(--sans);font-size:.8rem;color:#7a5b00;background:#f7e2a6;border-radius:4px;padding:0 8px}
+.acts{display:grid;gap:10px;margin-top:20px}
+button{font:inherit;cursor:pointer}
+.act{text-align:left;color:var(--paper);background:transparent;border:2px solid var(--steam);border-radius:10px;padding:10px 16px;transition:background .15s,border-color .15s}
+.act:hover:not(:disabled){background:var(--night2);border-color:var(--lamp)}
+.act:disabled{opacity:.4;cursor:not-allowed}
+.exit{border-color:var(--lamp);color:var(--lamp)}
+.again{margin-top:18px;background:var(--lantern);color:#fff;border:0;border-radius:10px;padding:10px 18px}
+details{margin-top:20px;background:var(--night2);border-radius:10px;padding:8px 16px;font-size:.92rem}
+summary{cursor:pointer;color:var(--lamp)}
+details li{margin:4px 0}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+footer{margin-top:24px;color:var(--steam);font-size:.8rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>午夜夜市</h1>
+<p class="sub">天亮前,找到三樣信物,走出夜市。吃得越多、玩得越久,就越捨不得走。</p>
+<div class="stats" id="stats" aria-label="角色狀態"></div>
+<div class="bar" title="留戀值"><i id="att"></i></div>
+<nav class="nav" id="nav" aria-label="夜市區域"></nav>
+<section class="story" id="story" aria-live="polite"></section>
+<div class="acts" id="acts"></div>
+<details id="notes"><summary>筆記本</summary><ul id="noteList"></ul></details>
+<footer>原型版本:使用內建示範劇情與規則。接上 AI 後,劇情文字由 AI 生成,數值仍由程式判定。</footer>
+</main>
+<script>
+// 填入代理後端網址後,探索行動會改由 AI 敘述;留空則使用示範文字。
+const API_URL="";
+
+const Z={
+food:{n:"美食街",d:"蚵仔煎、滷肉飯、烤香腸,每一攤都亮著暖黃色的燈。",relic:"阿嬤的筷子",need:{coins:20},
+ok:"老闆娘把一雙會發光的筷子塞進你手裡:「這是你想念的味道。」",no:"老闆娘瞇起眼:「想拿東西,先付 20 銅板。」",
+acts:[{t:"吃一碗滷肉飯(20 銅板)",x:"熱氣撲上臉,你想起阿嬤的廚房。好吃得讓人想一直坐下去。",f:{coins:-20,att:2,courage:1},need:{coins:20}},
+{t:"和老闆娘聊天",x:"「出口每晚都換地方,」她邊翻煎蛋邊說,「集滿三樣信物才看得見。」",f:{att:1},note:"出口每晚換位置,集滿 3 個信物才看得見。"}]},
+arcade:{n:"遊戲區",d:"夾娃娃機、彈珠台、射飛鏢,霓虹燈閃得人眼花。",relic:"發亮的彈珠",need:{courage:4},
+ok:"你贏了彈珠台的頭獎,滾出一顆會發亮的彈珠。",no:"彈珠台的燈一閃一閃:「膽量不夠 4,不敢按下最後一鍵吧?」",
+acts:[{t:"玩夾娃娃(10 銅板)",x:"夾到一隻笑得很假的布偶。你笑了,心也鬆了。",f:{coins:-10,att:2,courage:1},need:{coins:10}},
+{t:"和橘貓聊天",x:"橘貓舔著爪子:「吃越多越捨不得走喔,廟口的人有辦法讓你冷靜。」",f:{},note:"留戀值太高就會被留下。廟口可以降低留戀。"}]},
+temple:{n:"廟口",d:"香煙裊裊,榕樹下的廟公在擦拭一個舊籤筒。",relic:"平安籤",need:{maxAtt:5},
+ok:"廟公遞給你一支籤:「心不亂,才拿得走。」",no:"廟公搖頭:「你太留戀了,先把心靜下來(留戀值要 5 以下)。」",
+acts:[{t:"擲筊靜心",x:"聖筊。你深吸一口氣,夜市的喧鬧遠了一點。",f:{att:-2,courage:1}},
+{t:"向廟公問路",x:"「河堤那邊,要有膽量才拿得到東西。」他說完又低頭擦籤筒。",f:{},note:"河堤的信物需要膽量 5。"}]},
+books:{n:"舊書攤",d:"老闆在藤椅上打盹,書堆比人還高。",relic:"舊車票",need:{coins:15},
+ok:"你付了 15 銅板,老闆從書裡抽出一張泛黃的車票:「單程,往人間。」",no:"老闆沒睜眼:「15 銅板,少一個子兒都不賣。」",
+acts:[{t:"翻舊書",x:"每本書的結局都被人撕掉了,你竟看得入迷。",f:{att:1},note:"舊書攤的信物要花 15 銅板。"},
+{t:"賣一本書換錢",x:"老闆眼睛沒睜:「這本值 15 銅板。」",f:{coins:15}}]},
+river:{n:"河堤暗巷",d:"燈籠到這裡就稀疏了,河面飄著一盞盞河燈。",relic:"河燈",need:{courage:5,maxAtt:7},
+ok:"你伸手撈起一盞河燈,燈芯在掌心暖暖地亮著。",no:"河水低語:「膽量要 5,心也不能太沉迷(留戀值 7 以下)。」",
+acts:[{t:"看河燈",x:"一盞一盞慢慢漂遠,你不自覺跟著走了好幾步。",f:{att:2}},
+{t:"對著河面發呆",x:"水裡映出的不是你,而是想念你的人。",f:{att:1,courage:1},note:"河水說:心太沉迷就撈不到河燈。"}]}
+};
+const KEYS=Object.keys(Z);
+const TIME=14;
+let M={frag:0,night:0},S;
+const $=id=>document.getElementById(id);
+const shuffle=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(p=>p[1]);
+const meets=n=>(n.coins==null||S.coins>=n.coins)&&(n.courage==null||S.courage>=n.courage)&&(n.maxAtt==null||S.att<=n.maxAtt);
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+
+function newNight(){
+  M.night++;
+  S={coins:50,courage:3,att:0,time:TIME,zone:"food",rel:[],done:{},notes:[],end:null,
+     rz:shuffle(KEYS).slice(0,3),exit:KEYS[Math.floor(Math.random()*5)],
+     msg:[M.night>1?`第 ${M.night} 個夜晚。夜市的格局全變了,你只記得 ${M.frag} 塊記憶碎片。`:"夜深了,你誤闖一條沒人記得的夜市。紅燈籠一盞接一盞亮起。",Z.food.d]};
+  render();
+}
+function say(...l){S.msg=l}
+function apply(f){f=f||{};S.coins=Math.max(0,S.coins+(f.coins||0));S.courage=clamp(S.courage+(f.courage||0),0,9);S.att=clamp(S.att+(f.att||0),0,10);}
+function spend(){S.time--;
+  if(S.att>=10)return finish("stay");
+  if(S.time<=0)return finish("dawn");
+  render();}
+function go(z){S.zone=z;say(Z[z].d);if(S.rel.length>=3&&z===S.exit)S.msg.push("你看見一扇紅漆大門,就在眼前。");spend();}
+function note(n){if(n&&!S.notes.includes(n))S.notes.push(n);}
+
+async function act(a,key){
+  S.done[key]=1;apply(a.f);note(a.note);
+  let text=a.x;
+  if(API_URL){text=await askAI(a.t)||text;}
+  say(text);spend();
+}
+function seek(z){
+  const k=z+"_relic",d=Z[z];
+  S.done[k]=1;
+  if(!S.rz.includes(z)){say("你翻遍了角落,今晚這裡沒有你要找的東西。");return spend();}
+  if(!meets(d.need)){S.done[k]=0;say(d.no);return spend();}
+  if(d.need.coins)apply({coins:-d.need.coins});
+  S.rel.push(d.relic);say(d.ok,`<span class="tag">獲得信物:${d.relic}(${S.rel.length}/3)</span>`);
+  if(S.rel.length===3)S.msg.push(`三樣信物齊了。你感覺到出口今晚在「${Z[S.exit].n}」。`);
+  note(`信物「${d.relic}」在${d.n}取得。`);spend();
+}
+async function askAI(action){
+  try{const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({state:S,action})});
+  const d=await r.json();return d.text;}catch(e){return null;}
+}
+
+const END={
+home:["你推開紅漆大門,身後的燈籠一盞盞熄滅。口袋裡還留著滷肉飯的香氣。","你在天亮前回到家,什麼也沒對任何人說。","結局:平安回家"],
+true:["你轉過身,把三塊記憶碎片放在門前。整條夜市靜了下來。","老闆娘、橘貓、廟公都站在燈下,向你揮手:「下次來,是客人了。」","真結局:夜市的客人"],
+stay:["湯太暖,燈太亮,你不想走了。老闆娘遞來一條圍裙:「正好缺個人手。」","從此夜市多了一位新攤販。","結局:成為夜市的一部分"],
+dawn:["最後一盞燈籠熄了,天沒有亮,出口也沒有出現。","黑暗中有人輕聲說:「沒關係,下次再來。」","結局:困在夜市"]};
+function finish(k){
+  S.end=k;
+  if((k==="stay"||k==="dawn")&&M.frag<3){M.frag++;}
+  render();
+}
+function exitHome(){finish(M.frag>=3?"true":"home");}
+
+function render(){
+  $("stats").innerHTML=[["剩餘",S.time+" 更"],["銅板",S.coins],["膽量",S.courage],["信物",S.rel.length+"/3"],["碎片",M.frag+"/3"]].map(a=>`<span class="stat">${a[0]} <b>${a[1]}</b></span>`).join("");
+  $("att").style.width=S.att*10+"%";
+  $("att").parentNode.title="留戀值 "+S.att+"/10";
+  $("nav").innerHTML="";$("acts").innerHTML="";
+  $("noteList").innerHTML=S.notes.length?S.notes.map(n=>`<li>${n}</li>`).join(""):"<li>目前還沒有線索。</li>";
+  if(S.end){
+    const e=END[S.end];
+    $("story").innerHTML=e.slice(0,2).map(p=>`<p>${p}</p>`).join("")+`<p><span class="tag">${e[2]}</span></p>`;
+    const b=document.createElement("button");b.className="again";
+    b.textContent=(S.end==="home"||S.end==="true")?"從頭再玩":"重來一次(保留記憶碎片)";
+    b.onclick=()=>{if(S.end==="home"||S.end==="true")M={frag:0,night:0};newNight();};
+    $("acts").append(b);return;
+  }
+  KEYS.forEach(k=>{const b=document.createElement("button");b.className="zone";b.textContent=Z[k].n;
+    b.setAttribute("aria-current",k===S.zone);b.disabled=k===S.zone;b.onclick=()=>go(k);$("nav").append(b);});
+  $("story").innerHTML=S.msg.map(p=>`<p>${p}</p>`).join("");
+  const z=Z[S.zone];
+  z.acts.forEach((a,i)=>{const key=S.zone+i;
+    const b=document.createElement("button");b.className="act";b.textContent=a.t;
+    b.disabled=!!S.done[key]||(a.need&&!meets(a.need));b.onclick=()=>act(a,key);$("acts").append(b);});
+  const rb=document.createElement("button");rb.className="act";rb.textContent="尋找回家的信物";
+  rb.disabled=!!S.done[S.zone+"_relic"]||S.rel.length>=3;rb.onclick=()=>seek(S.zone);$("acts").append(rb);
+  if(S.rel.length>=3&&S.zone===S.exit){
+    const eb=document.createElement("button");eb.className="act exit";
+    eb.textContent=M.frag>=3?"帶著記憶碎片,推開紅漆大門":"推開紅漆大門";eb.onclick=exitHome;$("acts").append(eb);}
+}
+newNight();
+</script>
+</body>
+</html>
